@@ -2,7 +2,7 @@
 
 Upload a PDF and get every checkable claim in it marked Verified, Inaccurate, False or Insufficient Evidence, with the web sources behind each verdict.
 
-**Live demo:** _not deployed yet_ <!-- TODO: replace with https://<your-app>.streamlit.app after deploying (see "Deploy on Streamlit Community Cloud") -->
+**Live demo:** https://fact-check-agent-bxovdkxjivhixq7f7tfcim.streamlit.app (Streamlit Community Cloud, history stored in Neon Postgres)
 
 ![Results of checking a sample PDF](docs/screenshot-results.png)
 ![One expandable row per claim, with the CSV download](docs/screenshot-details.png)
@@ -92,7 +92,6 @@ The tests never call Gemini or Tavily (both are faked) and use in-memory SQLite 
    ```
 
 5. Click **Save**, then **Deploy**. Upload a short text PDF to check it works, then open the **Past reports** tab to see it saved.
-6. Put the app URL in the "Live demo" line at the top of this README.
 
 ## Limitations
 
