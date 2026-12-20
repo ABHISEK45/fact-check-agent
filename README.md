@@ -93,6 +93,10 @@ The tests never call Gemini or Tavily (both are faked) and use in-memory SQLite 
 
 5. Click **Save**, then **Deploy**. Upload a short text PDF to check it works, then open the **Past reports** tab to see it saved.
 
+## Deploy on AWS EC2
+
+The app can also run on one EC2 instance behind Nginx with HTTPS, with its secrets in SSM Parameter Store read through an IAM role and its logs in CloudWatch. The scripts are in `deploy/` and the steps in [docs/aws-deploy.md](docs/aws-deploy.md).
+
 ## Limitations
 
 - Verdicts are only as good as the web snippets Tavily returns, and the model can still misjudge them. Treat results as a starting point, not a final ruling.

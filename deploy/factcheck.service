@@ -1,0 +1,16 @@
+[Unit]
+Description=Fact Check Agent (Streamlit)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=factcheck
+Environment=AWS_REGION=ap-south-1
+ExecStart=/opt/factcheck/deploy/start.sh
+Restart=always
+RestartSec=10
+StandardOutput=append:/var/log/factcheck/app.log
+StandardError=append:/var/log/factcheck/app.log
+
+[Install]
+WantedBy=multi-user.target
