@@ -1,12 +1,43 @@
 import pandas as pd
 import streamlit as st
 
-from checker import GEMINI_MODEL, MAX_TEXT_CHARS, CheckError, check_document, extract_text_from_pdf
+from checker import (
+    GEMINI_MODEL,
+    MAX_TEXT_CHARS,
+    CheckError,
+    check_document,
+    extract_text_from_pdf,
+    results_to_csv,
+)
 from db import save_report
 
 st.set_page_config(page_title="Fact Check Agent", layout="wide")
-st.title("📄 Fact Check Agent")
 
+
+@st.cache_data(show_spinner=False, max_entries=20)
+def cached_check(text):
+    """Same PDF text, same result: never spend Gemini tokens twice on it."""
+    return check_document(text)
+
+
+def show_results(results, file_name, key):
+    st.dataframe(
+        pd.DataFrame(results)[["claim", "verdict", "confidence"]], width="stretch", hide_index=True
+    )
+    st.download_button(
+        "📥 Download CSV", results_to_csv(results), file_name=file_name, mime="text/csv", key=key
+    )
+    for r in results:
+        with st.expander(f"{r['verdict']} · {r['claim']}"):
+            st.write(f"**Confidence:** {r['confidence']}")
+            if r["correct_fact"]:
+                st.write(f"**Correct fact:** {r['correct_fact']}")
+            st.write(f"**Explanation:** {r['explanation']}")
+            for url in r["sources"]:
+                st.write(f"- {url}")
+
+
+st.title("📄 Fact Check Agent")
 uploaded_file = st.file_uploader("Upload PDF", type=["pdf"])
 if not uploaded_file:
     st.stop()
@@ -26,50 +57,30 @@ if len(text) > MAX_TEXT_CHARS:
 with st.expander("View Extracted Text"):
     st.text_area("PDF Content", text, height=300)
 
-if st.button("Extract Claims & Verify Facts"):
+if st.button("Extract Claims & Verify Facts", type="primary"):
     try:
         with st.spinner("Extracting claims, searching the web and verifying..."):
-            run = check_document(text)
+            run = cached_check(text)
     except CheckError as e:
         st.error(str(e))
         st.stop()
+    st.session_state.run = {"text": text, "file": uploaded_file.name, **run}
+    if run["results"]:
+        try:
+            report_id = save_report(filename=uploaded_file.name, claims=run["results"], results=run["results"])
+            st.success(f"Report saved. Report ID: {report_id}")
+        except Exception as e:
+            st.error(f"Could not save report to database: {e}")
 
-    results = run["results"]
+run = st.session_state.get("run")
+if run and run["text"] == text:
     st.caption(f"Model: {GEMINI_MODEL} · Gemini tokens used: {run['tokens']:,}")
-    if not results:
+    if any(c["search_failed"] for c in run["claims"]):
+        st.warning("The web search failed for some claims; they are marked Insufficient Evidence.")
+    if not run["results"]:
         st.info("No checkable claims were found in this PDF.")
         st.stop()
-
-    with st.expander("View Search Evidence"):
-        st.json(run["evidence"])
-
     st.subheader("Fact Check Results")
-    df = pd.DataFrame(
-        [{"Claim": r["claim"], "Verdict": r["verdict"], "Confidence": r["confidence"]} for r in results]
-    )
-    st.dataframe(df, width="stretch")
-
-    for r in results:
-        st.markdown("---")
-        st.write(f"### {r['claim']}")
-        st.write(f"**Verdict:** {r['verdict']}")
-        st.write(f"**Confidence:** {r['confidence']}")
-        st.write(f"**Correct Fact:** {r['correct_fact']}")
-        st.write(f"**Explanation:** {r['explanation']}")
-        if r["sources_used"]:
-            st.write("**Sources Used:**")
-            for source in r["sources_used"]:
-                st.write(source)
-
-    try:
-        report_id = save_report(filename=uploaded_file.name, claims=results, results=results)
-        st.success(f"Report saved. Report ID: {report_id}")
-    except Exception as e:
-        st.error(f"Could not save report to database: {e}")
-
-    st.download_button(
-        label="📥 Download Report",
-        data=df.to_csv(index=False),
-        file_name="fact_check_report.csv",
-        mime="text/csv",
-    )
+    show_results(run["results"], "fact_check_report.csv", key="download_current")
+    with st.expander("View Search Evidence"):
+        st.json(run["claims"])
