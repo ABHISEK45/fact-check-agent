@@ -1,78 +1,89 @@
-"""Database: engine, tables and report saving."""
-import os
-from datetime import datetime
+"""Report history: save each successful run and read past reports back.
 
-from dotenv import load_dotenv
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, create_engine
-from sqlalchemy.orm import declarative_base, relationship, sessionmaker
+Works with any SQLAlchemy URL: hosted Postgres (Neon) in production, SQLite in tests.
+"""
+from datetime import datetime, timezone
 
-load_dotenv()
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text, create_engine, select
+from sqlalchemy.orm import Session, declarative_base, relationship
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL", "postgresql://abhisek@localhost:5432/fact_check_db"
-)
-
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 
 class Report(Base):
     __tablename__ = "reports"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     filename = Column(String(255), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    claims = relationship("Claim", back_populates="report", cascade="all, delete-orphan")
+    model = Column(String(100), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    claims = relationship("Claim", order_by="Claim.claim_id", cascade="all, delete-orphan")
 
 
 class Claim(Base):
     __tablename__ = "claims"
 
-    id = Column(Integer, primary_key=True, index=True)
-    report_id = Column(Integer, ForeignKey("reports.id"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    report_id = Column(Integer, ForeignKey("reports.id"), nullable=False, index=True)
+    claim_id = Column(Integer, nullable=False)
     claim = Column(Text, nullable=False)
-    claim_type = Column(String(100))
-    search_query = Column(Text)
     verdict = Column(String(50))
-    confidence = Column(String(50))
+    confidence = Column(String(20))
     correct_fact = Column(Text)
     explanation = Column(Text)
-    report = relationship("Report", back_populates="claims")
+    sources = Column(JSON)
 
 
-def init_db():
-    """Create the tables if they do not exist (run `python db.py`)."""
-    Base.metadata.create_all(bind=engine)
+def connect(url):
+    """Engine for the URL with tables created, or None when no URL is set (history off)."""
+    if not url:
+        return None
+    engine = create_engine(url, pool_pre_ping=True)
+    Base.metadata.create_all(engine)
+    return engine
 
 
-def save_report(filename, claims, results):
-    db = SessionLocal()
-    try:
-        report = Report(filename=filename)
-        db.add(report)
-        db.flush()
-        for claim_data, result in zip(claims, results):
-            db.add(
-                Claim(
-                    report_id=report.id,
-                    claim=claim_data["claim"],
-                    claim_type=claim_data.get("type", ""),
-                    search_query=claim_data.get("search_query", ""),
-                    verdict=result.get("verdict", ""),
-                    confidence=result.get("confidence", ""),
-                    correct_fact=result.get("correct_fact", ""),
-                    explanation=result.get("explanation", ""),
-                )
+def save_report(engine, filename, model, results):
+    with Session(engine) as session, session.begin():
+        report = Report(filename=filename, model=model)
+        report.claims = [
+            Claim(
+                claim_id=r["id"],
+                claim=r["claim"],
+                verdict=r["verdict"],
+                confidence=r["confidence"],
+                correct_fact=r["correct_fact"],
+                explanation=r["explanation"],
+                sources=r["sources"],
             )
-        db.commit()
+            for r in results
+        ]
+        session.add(report)
+        session.flush()
         return report.id
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 
-if __name__ == "__main__":
-    init_db()
+def list_reports(engine, limit=20):
+    with Session(engine) as session:
+        reports = session.scalars(select(Report).order_by(Report.id.desc()).limit(limit))
+        return [
+            {"id": r.id, "filename": r.filename, "model": r.model, "created_at": r.created_at}
+            for r in reports
+        ]
+
+
+def load_results(engine, report_id):
+    with Session(engine) as session:
+        report = session.get(Report, report_id)
+        return [
+            {
+                "id": c.claim_id,
+                "claim": c.claim,
+                "verdict": c.verdict,
+                "confidence": c.confidence,
+                "correct_fact": c.correct_fact,
+                "explanation": c.explanation,
+                "sources": c.sources or [],
+            }
+            for c in (report.claims if report else [])
+        ]
