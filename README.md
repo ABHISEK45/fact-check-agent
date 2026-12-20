@@ -1,5 +1,7 @@
 # 📄 Fact Check Agent
 
+[![tests](https://github.com/ABHISEK45/fact-check-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/ABHISEK45/fact-check-agent/actions/workflows/tests.yml)
+
 Upload a PDF and get every checkable claim in it marked Verified, Inaccurate, False or Insufficient Evidence, with the web sources behind each verdict.
 
 **Live demo:** https://fact-check-agent-bxovdkxjivhixq7f7tfcim.streamlit.app (Streamlit Community Cloud, history stored in Neon Postgres)
