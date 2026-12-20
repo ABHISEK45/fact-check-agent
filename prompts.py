@@ -1,68 +1,31 @@
-CLAIM_EXTRACTION_PROMPT = """
-You are an expert fact extraction system.
+CLAIM_EXTRACTION_PROMPT = """You are a fact extraction system.
 
-Extract factual claims that can be independently verified.
+Extract at most {max_claims} factual claims from the text that can be checked on the web:
+statistics, dates, percentages, financial figures, rankings and technical facts.
+Prefer the most important and specific claims.
 
-Focus on:
-- Statistics
-- Dates
-- Percentages
-- Financial figures
-- Rankings
-- Technical facts
-
-For EACH claim generate a short search query that would help verify it.
-
-Return STRICT JSON ONLY.
-
-Example:
-
-[
-  {{
-    "claim": "Google was founded in 1998",
-    "type": "date",
-    "search_query": "Google founded year"
-  }}
-]
+For each claim give a numeric id starting at 1, the claim as a short standalone
+sentence, and a short web search query that would help verify it.
 
 TEXT:
-
 {text}
 """
 
-VERIFY_PROMPT = """
-You are an expert fact-checking system.
+VERIFY_PROMPT = """You are a fact-checking system. Today's date is {today}.
 
-Verify claims using ONLY the supplied web evidence.
+Verify each claim using ONLY the web evidence given with it. Return one verdict per
+claim with the same id as the claim.
 
-Claims and Evidence:
+Verdicts:
+- Verified: the evidence supports the claim.
+- Inaccurate: the claim is partly correct or outdated as of today.
+- False: the evidence contradicts the claim.
+- Insufficient Evidence: the evidence is missing or too weak to decide.
 
+Confidence is High, Medium or Low. correct_fact states the accurate fact (empty if
+the claim is Verified or the evidence does not say). sources_used lists only URLs
+from that claim's evidence.
+
+CLAIMS AND EVIDENCE:
 {claims_and_evidence}
-
-Rules:
-
-1. Verified
-   - Evidence strongly supports the claim
-
-2. Inaccurate
-   - Claim is partially correct or outdated
-
-3. False
-   - Evidence contradicts the claim
-
-4. Insufficient Evidence
-   - Evidence is empty or weak
-
-Return STRICT JSON ONLY.
-
-[
-  {{
-    "claim": "",
-    "verdict": "",
-    "confidence": "",
-    "correct_fact": "",
-    "explanation": "",
-    "sources_used": []
-  }}
-]
 """
