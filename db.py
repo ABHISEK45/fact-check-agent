@@ -8,6 +8,7 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Session, declarative_base, relationship
 
 Base = declarative_base()
+FIELDS = ("claim", "verdict", "confidence", "correct_fact", "explanation", "sources")
 
 
 class Report(Base):
@@ -46,18 +47,7 @@ def connect(url):
 def save_report(engine, filename, model, results):
     with Session(engine) as session, session.begin():
         report = Report(filename=filename, model=model)
-        report.claims = [
-            Claim(
-                claim_id=r["id"],
-                claim=r["claim"],
-                verdict=r["verdict"],
-                confidence=r["confidence"],
-                correct_fact=r["correct_fact"],
-                explanation=r["explanation"],
-                sources=r["sources"],
-            )
-            for r in results
-        ]
+        report.claims = [Claim(claim_id=r["id"], **{k: r[k] for k in FIELDS}) for r in results]
         session.add(report)
         session.flush()
         return report.id
@@ -75,15 +65,5 @@ def list_reports(engine, limit=20):
 def load_results(engine, report_id):
     with Session(engine) as session:
         report = session.get(Report, report_id)
-        return [
-            {
-                "id": c.claim_id,
-                "claim": c.claim,
-                "verdict": c.verdict,
-                "confidence": c.confidence,
-                "correct_fact": c.correct_fact,
-                "explanation": c.explanation,
-                "sources": c.sources or [],
-            }
-            for c in (report.claims if report else [])
-        ]
+        claims = report.claims if report else []
+        return [{"id": c.claim_id, **{k: getattr(c, k) for k in FIELDS}} for c in claims]

@@ -22,7 +22,8 @@ MAX_CLAIMS = 10
 MAX_RESULTS = 3
 SNIPPET_CHARS = 500
 MAX_TEXT_CHARS = 15000
-CSV_COLUMNS = ["Claim", "Verdict", "Confidence", "Correct Fact", "Explanation", "Sources"]
+CSV_COLUMNS = {"claim": "Claim", "verdict": "Verdict", "confidence": "Confidence",
+               "correct_fact": "Correct Fact", "explanation": "Explanation", "sources": "Sources"}
 
 load_dotenv()
 
@@ -47,13 +48,11 @@ class Verdict(BaseModel):
 
 
 def get_secret(name):
-    value = os.getenv(name)
-    if not value:
-        try:
-            value = st.secrets.get(name)
-        except Exception:  # no secrets.toml at all
-            value = None
-    return value
+    """From .env / the environment locally, or from st.secrets on Streamlit Cloud."""
+    try:
+        return os.getenv(name) or st.secrets.get(name)
+    except Exception:  # no secrets.toml at all
+        return None
 
 
 def _require(name):
@@ -78,9 +77,7 @@ def ask_gemini(prompt, schema):
         thinking_config=types.ThinkingConfig(thinking_level=THINKING_LEVEL),
     )
     try:
-        response = client.models.generate_content(
-            model=GEMINI_MODEL, contents=prompt, config=config
-        )
+        response = client.models.generate_content(model=GEMINI_MODEL, contents=prompt, config=config)
     except errors.APIError as e:
         if e.code == 429:
             raise CheckError("Daily Gemini limit reached, try later.") from e
@@ -106,20 +103,14 @@ def search_web(query):
     except Exception:
         return None
     return [
-        {
-            "title": str(r.get("title", "")),
-            "snippet": str(r.get("content", ""))[:SNIPPET_CHARS],
-            "url": str(r.get("url", "")),
-        }
+        {"title": r.get("title", ""), "snippet": (r.get("content") or "")[:SNIPPET_CHARS], "url": r.get("url", "")}
         for r in (response or {}).get("results", [])[:MAX_RESULTS]
     ]
 
 
 def verify_all_claims(claims_with_evidence):
-    prompt = VERIFY_PROMPT.format(
-        today=date.today().isoformat(),
-        claims_and_evidence=json.dumps(claims_with_evidence, indent=1),
-    )
+    evidence = json.dumps(claims_with_evidence, indent=1)
+    prompt = VERIFY_PROMPT.format(today=date.today().isoformat(), claims_and_evidence=evidence)
     return ask_gemini(prompt, Verdict)
 
 
@@ -144,15 +135,9 @@ def merge_results(claims, verdicts):
         else:
             v = by_id.get(c["id"]) or _no_verdict("Gemini returned no verdict for this claim.")
         urls = {e["url"] for e in c["evidence"]}
-        results.append({
-            "id": c["id"],
-            "claim": c["claim"],
-            "verdict": v["verdict"],
-            "confidence": v["confidence"],
-            "correct_fact": v["correct_fact"],
-            "explanation": v["explanation"],
-            "sources": [u for u in dict.fromkeys(v["sources_used"]) if u in urls],
-        })
+        sources = [u for u in dict.fromkeys(v["sources_used"]) if u in urls]
+        fields = {k: v[k] for k in ("verdict", "confidence", "correct_fact", "explanation")}
+        results.append({"id": c["id"], "claim": c["claim"], **fields, "sources": sources})
     return results
 
 
@@ -165,9 +150,7 @@ def check_document(text):
         evidence = search_web(c["search_query"])
         c["search_failed"] = evidence is None
         c["evidence"] = evidence or []
-    to_verify = [
-        {"id": c["id"], "claim": c["claim"], "evidence": c["evidence"]} for c in claims if c["evidence"]
-    ]
+    to_verify = [{k: c[k] for k in ("id", "claim", "evidence")} for c in claims if c["evidence"]]
     verdicts = []
     if to_verify:
         verdicts, verify_tokens = verify_all_claims(to_verify)
@@ -176,15 +159,6 @@ def check_document(text):
 
 
 def results_to_csv(results):
-    rows = [
-        {
-            "Claim": r["claim"],
-            "Verdict": r["verdict"],
-            "Confidence": r["confidence"],
-            "Correct Fact": r["correct_fact"],
-            "Explanation": r["explanation"],
-            "Sources": "\n".join(r["sources"]),
-        }
-        for r in results
-    ]
-    return pd.DataFrame(rows, columns=CSV_COLUMNS).to_csv(index=False)
+    df = pd.DataFrame(results, columns=list(CSV_COLUMNS))
+    df["sources"] = df["sources"].map("\n".join)
+    return df.rename(columns=CSV_COLUMNS).to_csv(index=False)

@@ -2,15 +2,8 @@ import pandas as pd
 import streamlit as st
 
 import db
-from checker import (
-    GEMINI_MODEL,
-    MAX_TEXT_CHARS,
-    CheckError,
-    check_document,
-    extract_text_from_pdf,
-    get_secret,
-    results_to_csv,
-)
+from checker import (GEMINI_MODEL, MAX_TEXT_CHARS, CheckError, check_document,
+                     extract_text_from_pdf, get_secret, results_to_csv)
 
 st.set_page_config(page_title="Fact Check Agent", layout="wide")
 
@@ -34,12 +27,8 @@ def get_db():
 
 
 def show_results(results, file_name, key):
-    st.dataframe(
-        pd.DataFrame(results)[["claim", "verdict", "confidence"]], width="stretch", hide_index=True
-    )
-    st.download_button(
-        "📥 Download CSV", results_to_csv(results), file_name=file_name, mime="text/csv", key=key
-    )
+    st.dataframe(pd.DataFrame(results)[["claim", "verdict", "confidence"]], hide_index=True)
+    st.download_button("📥 Download CSV", results_to_csv(results), file_name, "text/csv", key=key)
     for r in results:
         with st.expander(f"{r['verdict']} · {r['claim']}"):
             st.write(f"**Confidence:** {r['confidence']}")
@@ -63,9 +52,7 @@ def check_page(engine):
         st.error("No text found in this PDF. Scanned PDFs (images only) are not supported.")
         return
     if len(text) > MAX_TEXT_CHARS:
-        st.warning(
-            f"This PDF has {len(text):,} characters. Only the first {MAX_TEXT_CHARS:,} are checked."
-        )
+        st.warning(f"This PDF has {len(text):,} characters. Only the first {MAX_TEXT_CHARS:,} are checked.")
     with st.expander("View Extracted Text"):
         st.text_area("PDF Content", text, height=300)
 
@@ -81,9 +68,7 @@ def check_page(engine):
             return
         if engine and run["results"]:
             try:
-                run["report_id"] = db.save_report(
-                    engine, uploaded_file.name, GEMINI_MODEL, run["results"]
-                )
+                run["report_id"] = db.save_report(engine, uploaded_file.name, GEMINI_MODEL, run["results"])
             except Exception as e:
                 st.error(f"Could not save the report ({type(e).__name__}).")
         st.session_state.run = run
