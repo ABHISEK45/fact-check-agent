@@ -22,14 +22,14 @@ mkdir -p /var/log/factcheck
 chown -R factcheck:factcheck $APP /var/log/factcheck
 chmod 755 $APP/deploy/start.sh
 
-cp $APP/deploy/factcheck.service /etc/systemd/system/factcheck.service
+cp $APP/deploy/factcheck.service $APP/deploy/factcheck-autodeploy.service $APP/deploy/factcheck-autodeploy.timer /etc/systemd/system/
 # Keep an existing site file: after https.sh it holds the certificate settings
 [ -f /etc/nginx/sites-available/factcheck ] || cp $APP/deploy/nginx.conf /etc/nginx/sites-available/factcheck
 ln -sf /etc/nginx/sites-available/factcheck /etc/nginx/sites-enabled/factcheck
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl daemon-reload
-systemctl enable --now factcheck
+systemctl enable --now factcheck factcheck-autodeploy.timer
 systemctl reload nginx
 
 # CloudWatch agent: ships the app and Nginx logs to CloudWatch Logs

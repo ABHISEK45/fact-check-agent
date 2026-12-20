@@ -95,7 +95,7 @@ The tests never call Gemini or Tavily (both are faked) and use in-memory SQLite 
 
 ## Deploy on AWS EC2
 
-The app can also run on one EC2 instance behind Nginx with HTTPS, with its secrets in SSM Parameter Store read through an IAM role and its logs in CloudWatch. The scripts are in `deploy/` and the steps in [docs/aws-deploy.md](docs/aws-deploy.md). It was deployed this way on 20 December 2026 at https://16-4-130-114.sslip.io (Mumbai region; the instance may be stopped to save credits).
+The app can also run on one EC2 instance behind Nginx with HTTPS, with its secrets in SSM Parameter Store read through an IAM role and its logs in CloudWatch. GitHub Actions runs the tests on every push, and the server deploys each new `main` commit once its tests pass. The scripts are in `deploy/` and the steps in [docs/aws-deploy.md](docs/aws-deploy.md). It was deployed this way on 20 December 2026 at https://16-4-130-114.sslip.io (Mumbai region; the instance may be stopped to save credits).
 
 ## Limitations
 

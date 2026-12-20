@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy main of fact-check-agent when its tests have passed
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/factcheck/deploy/autodeploy.sh
+StandardOutput=append:/var/log/factcheck/deploy.log
+StandardError=append:/var/log/factcheck/deploy.log

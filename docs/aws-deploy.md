@@ -20,7 +20,7 @@ Browser ──HTTPS──► Elastic IP ──► Security group (80, 443 only)
 | Elastic IP | The address stays the same when the instance is stopped and started. |
 | systemd | Starts the app on boot and restarts it if it crashes. |
 | Nginx | Reverse proxy, TLS, upload size limit, WebSocket headers that Streamlit needs. |
-| CloudWatch | App and Nginx logs (kept 7 days), memory and disk metrics, a CPU alarm. |
+| CloudWatch | App, deploy and Nginx logs (kept 7 days), memory and disk metrics, a CPU alarm. |
 
 ## Files
 
@@ -33,7 +33,8 @@ Browser ──HTTPS──► Elastic IP ──► Security group (80, 443 only)
 | `deploy/nginx.conf` | Nginx site |
 | `deploy/cloudwatch-agent.json` | Which logs and metrics the agent sends |
 | `deploy/https.sh` | Let's Encrypt certificate for `<ip>.sslip.io` or your own domain |
-| `deploy/update.sh` | Pull the latest `main` and restart |
+| `deploy/update.sh` | Move to the latest `main` (or a given commit) and restart |
+| `deploy/autodeploy.sh` + `factcheck-autodeploy.{service,timer}` | Every 5 minutes, deploy a new `main` commit once its tests passed |
 
 ## Steps
 
@@ -64,20 +65,29 @@ Browser ──HTTPS──► Elastic IP ──► Security group (80, 443 only)
    Certbot also installs a timer that renews the certificate.
 6. **Logs:** CloudWatch → Log groups → `/factcheck/app`. **Alarm:** CloudWatch → Alarms → `factcheck-high-cpu`.
 
-## Updating
+## Updating (automatic)
 
-Session Manager shell: `sudo bash /opt/factcheck/deploy/update.sh`. From CloudShell, without opening a shell:
+Deploys are pull-based. GitHub Actions runs the tests (`.github/workflows/tests.yml`) on every push. On the server,
+`factcheck-autodeploy.timer` runs `deploy/autodeploy.sh` every 5 minutes: when `main` has a new commit whose
+`pytest` check passed, it fast-forwards to exactly that commit and restarts the app. A commit with failing tests
+is never deployed. GitHub holds no AWS credentials at all; the server only reads the public repo and the public
+checks API. The deploy log is in CloudWatch under `/factcheck/deploy`.
 
-```bash
-aws ssm send-command --document-name AWS-RunShellScript --targets Key=tag:Name,Values=factcheck \
-  --parameters 'commands=["bash /opt/factcheck/deploy/update.sh"]'
-```
+Deploy by hand (Session Manager shell): `sudo bash /opt/factcheck/deploy/update.sh`.
+
+Why not a GitHub Action that pushes to AWS through OIDC? That needs an IAM OIDC identity provider, which accounts on
+the AWS Free plan (new AWS experience) can only create after upgrading and activating advanced features. If the
+account is ever upgraded: add the provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`), a role
+whose trust policy allows `repo:ABHISEK45/fact-check-agent:ref:refs/heads/main`, with `ssm:SendCommand` on
+`AWS-RunShellScript` and the instance, and a workflow step using `aws-actions/configure-aws-credentials` with
+`id-token: write` that sends `bash /opt/factcheck/deploy/update.sh`.
 
 ## Debugging
 
 ```bash
 sudo tail -n 50 /var/log/factcheck-setup.log   # first-boot setup
 sudo tail -n 50 /var/log/factcheck/app.log     # the app
+sudo tail -n 20 /var/log/factcheck/deploy.log  # automatic deploys
 systemctl status factcheck nginx
 ```
 
