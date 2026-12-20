@@ -43,6 +43,11 @@ Browser ──HTTPS──► Elastic IP ──► Security group (80, 443 only)
    curl -fsSL https://raw.githubusercontent.com/ABHISEK45/fact-check-agent/main/deploy/aws-create.sh | bash
    ```
    It prints the instance id and the Elastic IP. The instance installs itself in about 5 minutes.
+   New accounts may not get CloudShell for up to two days ("account verification in progress"). Then do the same in
+   the console: IAM role `factcheck-ec2-role` (EC2 trust, the two managed policies and the inline policy from the script),
+   Launch instance (Ubuntu 24.04, t3.micro, no key pair, security group with HTTP and HTTPS only, the role as IAM
+   instance profile, metadata V2 only, credit specification Standard, the user data from the script), then allocate
+   an Elastic IP, associate it, and create the CPU alarm from the instance's Manage CloudWatch alarms page.
 3. **Add the secrets yourself.** Systems Manager → Parameter Store → Create parameter, three times:
    `/factcheck/GEMINI_API_KEY`, `/factcheck/TAVILY_API_KEY`, `/factcheck/DATABASE_URL`.
    Tier Standard, type **SecureString**, KMS key `alias/aws/ssm`, and paste the value. Never put them in a file.
